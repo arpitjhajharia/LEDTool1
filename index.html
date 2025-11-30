@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admire Signage - LED Quoting Tool</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+        }
+    </script>
+    
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Print Styles - Hides App UI, Shows Paper Quote */
+        @media print {
+            @page { size: A4; margin: 0; }
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white; -webkit-print-color-adjust: exact; }
+            #root { margin: 0; padding: 0; }
+            /* Reset dark mode for print */
+            .dark { color: black !important; background: white !important; }
+        }
+        .print-only { display: none; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 transition-colors duration-200">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- Icons (Inline SVGs) ---
+        const IconBase = ({ children, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg>
+        );
+
+        const Icons = {
+            Calculator: (props) => <IconBase {...props}><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></IconBase>,
+            Settings: (props) => <IconBase {...props}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></IconBase>,
+            Printer: (props) => <IconBase {...props}><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></IconBase>,
+            Plus: (props) => <IconBase {...props}><path d="M5 12h14"/><path d="M12 5v14"/></IconBase>,
+            Trash2: (props) => <IconBase {...props}><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></IconBase>,
+            Monitor: (props) => <IconBase {...props}><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></IconBase>,
+            DollarSign: (props) => <IconBase {...props}><line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></IconBase>,
+            Box: (props) => <IconBase {...props}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" x2="12" y1="22.08" y2="12"/></IconBase>,
+            Wrench: (props) => <IconBase {...props}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></IconBase>,
+            Percent: (props) => <IconBase {...props}><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></IconBase>,
+            Edit: (props) => <IconBase {...props}><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></IconBase>,
+            Sun: (props) => <IconBase {...props}><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></IconBase>,
+            Moon: (props) => <IconBase {...props}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></IconBase>,
+            Maximize: (props) => <IconBase {...props}><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></IconBase>,
+            Minimize: (props) => <IconBase {...props}><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></IconBase>
+        };
+
+        const { Calculator, Settings, Printer, Plus, Trash2, Monitor, DollarSign, Box, Wrench, Percent, Edit, Sun, Moon, Maximize, Minimize } = Icons;
+
+        // --- Firebase Config Logic ---
+        const externalConfig = {
+            apiKey: "AIzaSyCSYfgzRvyO0OhcLZqbRbJtjmU8JtQ1qa8",
+  authDomain: "led-tool-c9f51.firebaseapp.com",
+  projectId: "led-tool-c9f51",
+  storageBucket: "led-tool-c9f51.firebasestorage.app",
+  messagingSenderId: "24288605388",
+  appId: "1:24288605388:web:56a7e9542399d3d1a97e69"
+        };
+
+        let firebaseConfig;
+        let appId = 'admire-signage-external';
+
+        if (typeof __firebase_config !== 'undefined') {
+            firebaseConfig = JSON.parse(__firebase_config);
+            appId = typeof __app_id !== 'undefined' ? __app_id : appId;
+        } else {
+            firebaseConfig = externalConfig;
+        }
+
+        let app, auth, db, isConfigured = true;
+
+        if (!firebaseConfig.apiKey || firebaseConfig.apiKey.includes("REPLACE_WITH")) {
+            isConfigured = false;
+        } else {
+            try {
+                app = firebase.initializeApp(firebaseConfig);
+                auth = firebase.auth();
+                db = firebase.firestore();
+            } catch (e) {
+                console.error("Firebase Init Failed:", e);
+                isConfigured = false;
+            }
+        }
+
+        // --- Utils ---
+        const formatCurrency = (amount) => {
+            return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount);
+        };
+
+        const generateId = () => Math.random().toString(36).substr(2, 9).toUpperCase();
+
+        // --- Components ---
+
+        // 1. Inventory Manager
+        const InventoryManager = ({ user }) => {
+            const [items, setItems] = React.useState([]);
+            const [editingId, setEditingId] = React.useState(null);
+            const [newItem, setNewItem] = React.useState({ 
+                type: 'module', brand: '', model: '', pitch: '', 
+                width: 250, height: 250, price: 0, indoor: true,
+                brightness: '', refreshRate: '', scanRate: '', grayScale: ''
+            });
+            const [loading, setLoading] = React.useState(true);
+
+            React.useEffect(() => {
+                if (!user || !db) return;
+                const unsub = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('inventory')
+                    .onSnapshot(snap => {
+                        const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                        setItems(data);
+                        setLoading(false);
+                    }, err => console.error(err));
+                return () => unsub();
+            }, [user]);
+
+            const handleSaveItem = async () => {
+                if (!newItem.brand || !newItem.model) return alert("Brand and Model are required");
+                try {
+                    const collectionRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('inventory');
+                    
+                    const itemData = {
+                        ...newItem,
+                        width: Number(newItem.width),
+                        height: Number(newItem.height),
+                        price: Number(newItem.price),
+                        pitch: Number(newItem.pitch),
+                        updatedAt: new Date()
+                    };
+
+                    if (editingId) {
+                        await collectionRef.doc(editingId).update(itemData);
+                        setEditingId(null);
+                    } else {
+                        await collectionRef.add({ ...itemData, createdAt: new Date() });
+                    }
+                    
+                    // Reset
+                    setNewItem({ type: 'module', brand: '', model: '', pitch: '', width: 250, height: 250, price: 0, indoor: true, brightness: '', refreshRate: '', scanRate: '', grayScale: '' });
+                } catch (e) { console.error(e); }
+            };
+
+            const handleEdit = (item) => {
+                setNewItem(item);
+                setEditingId(item.id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            const handleCancelEdit = () => {
+                setEditingId(null);
+                setNewItem({ type: 'module', brand: '', model: '', pitch: '', width: 250, height: 250, price: 0, indoor: true, brightness: '', refreshRate: '', scanRate: '', grayScale: '' });
+            };
+
+            const handleDelete = async (id) => {
+                if(confirm("Delete this item?")) {
+                    await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('inventory').doc(id).delete();
+                }
+            };
+
+            const seedDatabase = async () => {
+                const seedData = [
+                    { type: 'module', brand: 'Novastar', model: 'Indoor P3.91 High Brightness', pitch: 3.91, width: 250, height: 250, price: 1600, indoor: true, power: 35, brightness: '800 nits', refreshRate: '3840Hz', scanRate: '1/16', grayScale: '14bit' },
+                    { type: 'module', brand: 'Unilumin', model: 'Outdoor P4.0', pitch: 4.0, width: 320, height: 160, price: 2200, indoor: false, power: 45, brightness: '5000 nits', refreshRate: '3840Hz', scanRate: '1/8', grayScale: '16bit' },
+                    { type: 'cabinet', brand: 'Generic', model: 'Die-Cast 500x500', width: 500, height: 500, price: 4500, weight: 6.5 },
+                    { type: 'cabinet', brand: 'Generic', model: 'Die-Cast 960x960', width: 960, height: 960, price: 9000, weight: 28 },
+                    { type: 'card', brand: 'Novastar', model: 'MRV336', price: 1200 },
+                    { type: 'psu', brand: 'Meanwell', model: 'LRS-350-5', price: 950 },
+                    { type: 'processor', brand: 'Novastar', model: 'VX4S', price: 25000 },
+                ];
+                
+                const batch = db.batch();
+                seedData.forEach(item => {
+                    const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('inventory').doc();
+                    batch.set(docRef, item);
+                });
+                await batch.commit();
+                alert("Database populated!");
+            };
+
+            return (
+                <div className="p-6 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+                            <Box className="w-5 h-5 text-teal-600 dark:text-teal-400" /> Inventory Management
+                        </h2>
+                        <button onClick={seedDatabase} className="text-xs text-teal-600 dark:text-teal-400 hover:underline font-semibold bg-teal-50 dark:bg-teal-900/30 px-3 py-1 rounded-full border border-teal-100 dark:border-teal-800">+ Load Sample Data</button>
+                    </div>
+
+                    {/* Add/Edit Item Form */}
+                    <div className={`grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 p-4 rounded-lg transition-colors ${editingId ? 'bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700' : 'bg-slate-50 dark:bg-slate-700/50'}`}>
+                        <div className="col-span-2 md:col-span-4 flex justify-between items-center mb-2">
+                            <h3 className="text-sm font-bold uppercase text-slate-500 dark:text-slate-400">{editingId ? 'Editing Item' : 'Add New Item'}</h3>
+                            {editingId && <button onClick={handleCancelEdit} className="text-xs text-slate-500 dark:text-slate-400 hover:underline">Cancel Edit</button>}
+                        </div>
+                        <select className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.type} onChange={e => setNewItem({...newItem, type: e.target.value})}>
+                            <option value="module">Module</option>
+                            <option value="cabinet">Cabinet</option>
+                            <option value="card">Receiving Card</option>
+                            <option value="psu">Power Supply</option>
+                            <option value="processor">Processor</option>
+                        </select>
+                        <input placeholder="Brand" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.brand} onChange={e => setNewItem({...newItem, brand: e.target.value})} />
+                        <input placeholder="Model" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.model} onChange={e => setNewItem({...newItem, model: e.target.value})} />
+                        <input placeholder="Price (INR)" type="number" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.price} onChange={e => setNewItem({...newItem, price: e.target.value})} />
+                        
+                        {(newItem.type === 'module' || newItem.type === 'cabinet') && (
+                            <>
+                                <input placeholder="Width (mm)" type="number" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.width} onChange={e => setNewItem({...newItem, width: e.target.value})} />
+                                <input placeholder="Height (mm)" type="number" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.height} onChange={e => setNewItem({...newItem, height: e.target.value})} />
+                            </>
+                        )}
+                        {newItem.type === 'module' && (
+                            <>
+                                 <input placeholder="Pitch (e.g. 3.91)" type="number" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.pitch} onChange={e => setNewItem({...newItem, pitch: e.target.value})} />
+                                 <input placeholder="Brightness (e.g. 800 nits)" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.brightness} onChange={e => setNewItem({...newItem, brightness: e.target.value})} />
+                                 <input placeholder="Refresh (e.g. 3840Hz)" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.refreshRate} onChange={e => setNewItem({...newItem, refreshRate: e.target.value})} />
+                                 <input placeholder="Scan (e.g. 1/16)" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.scanRate} onChange={e => setNewItem({...newItem, scanRate: e.target.value})} />
+                                 <input placeholder="Grayscale (e.g. 14bit)" className="p-2 border rounded dark:bg-slate-700 dark:border-slate-600 dark:text-white" value={newItem.grayScale} onChange={e => setNewItem({...newItem, grayScale: e.target.value})} />
+                            </>
+                        )}
+                        <button 
+                            onClick={handleSaveItem} 
+                            className={`px-4 py-2 rounded text-white flex items-center justify-center gap-2 hover:opacity-90 transition ${editingId ? 'bg-amber-600' : 'bg-teal-600'}`}
+                        >
+                            {editingId ? <Edit size={16}/> : <Plus size={16} />} 
+                            {editingId ? 'Update Item' : 'Add Item'}
+                        </button>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm text-left border border-slate-200 dark:border-slate-700 rounded">
+                            <thead className="bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 uppercase">
+                                <tr>
+                                    <th className="px-4 py-3">Type</th>
+                                    <th className="px-4 py-3">Model</th>
+                                    <th className="px-4 py-3">Specs</th>
+                                    <th className="px-4 py-3">Cost</th>
+                                    <th className="px-4 py-3">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-700 bg-white dark:bg-slate-800">
+                                {items.map(item => (
+                                    <tr key={item.id} className={`hover:bg-slate-50 dark:hover:bg-slate-700/50 ${editingId === item.id ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}>
+                                        <td className="px-4 py-3 capitalize"><span className={`px-2 py-1 rounded-full text-xs ${item.type === 'module' ? 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'}`}>{item.type}</span></td>
+                                        <td className="px-4 py-3 dark:text-slate-200">
+                                            {item.brand} {item.model}
+                                            {item.type === 'module' && <div className="text-[10px] text-slate-400 mt-1">{item.brightness} • {item.refreshRate}</div>}
+                                        </td>
+                                        <td className="px-4 py-3 text-slate-500 dark:text-slate-400 text-xs">{item.width && `${item.width}x${item.height}mm`} {item.pitch && ` | P${item.pitch}`}</td>
+                                        <td className="px-4 py-3 dark:text-slate-200">{formatCurrency(item.price)}</td>
+                                        <td className="px-4 py-3 flex gap-2">
+                                            <button onClick={() => handleEdit(item)} className="text-blue-500 hover:text-blue-700 p-1 bg-blue-50 dark:bg-blue-900/30 rounded"><Edit size={14} /></button>
+                                            <button onClick={() => handleDelete(item.id)} className="text-red-400 hover:text-red-600 p-1 bg-red-50 dark:bg-red-900/30 rounded"><Trash2 size={14} /></button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        {items.length === 0 && !loading && <div className="text-center py-12 text-slate-400 bg-white dark:bg-slate-800">No items found.</div>}
+                    </div>
+                </div>
+            );
+        };
+
+        // 2. Technical Drawing Visualizer
+        const ScreenVisualizer = ({ cols, rows, module, cabinet }) => {
+            if (!module || !cabinet) return null;
+            
+            // Calculate ratios
+            const cabinetW = cabinet.width;
+            const cabinetH = cabinet.height;
+            const screenW = cabinetW * cols;
+            const screenH = cabinetH * rows;
+            
+            // Modules per cabinet
+            const modCols = Math.floor(cabinetW / module.width);
+            const modRows = Math.floor(cabinetH / module.height);
+            
+            // SVG Scaling
+            const padding = 60;
+            const maxSvgW = 800;
+            const maxSvgH = 400;
+            const scale = Math.min((maxSvgW - padding * 2) / screenW, (maxSvgH - padding * 2) / screenH);
+            
+            const drawW = screenW * scale;
+            const drawH = screenH * scale;
+
+            return (
+                <div className="w-full flex flex-col items-center bg-white rounded-lg border border-slate-200 p-4">
+                     <div className="w-full overflow-auto flex justify-center">
+                        <svg width={drawW + padding * 2} height={drawH + padding * 2} className="font-mono text-[10px]">
+                            <g transform={`translate(${padding}, ${padding})`}>
+                                {/* Grid Pattern Defs */}
+                                <defs>
+                                    <pattern id="moduleGrid" width={module.width * scale} height={module.height * scale} patternUnits="userSpaceOnUse">
+                                        <rect width={module.width * scale} height={module.height * scale} fill="none" stroke="#e2e8f0" strokeWidth="0.5" />
+                                    </pattern>
+                                    <pattern id="cabinetGrid" width={cabinetW * scale} height={cabinetH * scale} patternUnits="userSpaceOnUse">
+                                        <rect width={cabinetW * scale} height={cabinetH * scale} fill="url(#moduleGrid)" stroke="#64748b" strokeWidth="1.5" />
+                                    </pattern>
+                                </defs>
+
+                                {/* Main Screen Rect filled with pattern */}
+                                <rect width={drawW} height={drawH} fill="url(#cabinetGrid)" stroke="#0f172a" strokeWidth="2" />
+                                
+                                {/* Top Dimension (Width) */}
+                                <line x1="0" y1="-15" x2={drawW} y2="-15" stroke="#64748b" markerStart="url(#arrow)" markerEnd="url(#arrow)" />
+                                <line x1="0" y1="-20" x2="0" y2="-5" stroke="#64748b" />
+                                <line x1={drawW} y1="-20" x2={drawW} y2="-5" stroke="#64748b" />
+                                <text x={drawW / 2} y="-25" textAnchor="middle" fill="#475569" fontWeight="bold">{(screenW / 1000).toFixed(2)} m ({cols} Cabs)</text>
+
+                                {/* Left Dimension (Height) */}
+                                <line x1="-15" y1="0" x2="-15" y2={drawH} stroke="#64748b" markerStart="url(#arrow)" markerEnd="url(#arrow)" />
+                                <line x1="-20" y1="0" x2="-5" y2="0" stroke="#64748b" />
+                                <line x1="-20" y1={drawH} x2="-5" y2={drawH} stroke="#64748b" />
+                                <text x="-25" y={drawH / 2} textAnchor="middle" transform={`rotate(-90, -25, ${drawH / 2})`} fill="#475569" fontWeight="bold">{(screenH / 1000).toFixed(2)} m ({rows} Cabs)</text>
+
+                                {/* Labels */}
+                                <text x={5} y={drawH + 20} fill="#94a3b8">Mod: {module.width}x{module.height}mm</text>
+                                <text x={drawW - 5} y={drawH + 20} textAnchor="end" fill="#94a3b8">Cab: {cabinet.width}x{cabinet.height}mm</text>
+                            </g>
+                        </svg>
+                    </div>
+                </div>
+            );
+        };
+
+        // 3. Print Layout
+        const PrintLayout = ({ data }) => {
+            if (!data) return null;
+            
+            const { 
+                clientName, projectName, finalWidth, finalHeight, totalCabinets, 
+                moduleType, cabinetType, totalCost, margin, 
+                gridCols, gridRows, breakdown, calculatedExtras, finalPrice,
+                assemblyMode
+            } = data;
+
+            return (
+                <div className="print-only p-12 max-w-[210mm] mx-auto bg-white min-h-screen relative text-slate-800">
+                    {/* Header */}
+                    <div className="flex justify-between items-start mb-8 border-b-2 border-slate-800 pb-6">
+                        <div>
+                            <div className="flex items-center gap-2 mb-2">
+                                <div className="w-10 h-10 rounded bg-slate-900 flex items-center justify-center text-white font-bold text-xl">A</div>
+                                <div>
+                                    <h1 className="text-3xl font-bold tracking-tight text-slate-900 leading-none">ADMIRE</h1>
+                                    <p className="text-teal-600 font-medium tracking-widest text-[10px] uppercase">Signage Solutions</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="text-right">
+                            <h2 className="text-4xl font-light text-slate-400 tracking-wide">QUOTATION</h2>
+                            <p className="text-sm font-bold text-slate-700 mt-2">#{generateId()}</p>
+                            <p className="text-sm text-slate-500">{new Date().toLocaleDateString()}</p>
+                        </div>
+                    </div>
+
+                    {/* Info */}
+                    <div className="grid grid-cols-2 gap-8 mb-8">
+                        <div><p className="text-[10px] font-bold text-slate-400 uppercase">Project</p><p className="font-bold">{projectName}</p></div>
+                        <div><p className="text-[10px] font-bold text-slate-400 uppercase">Client</p><p className="font-bold">{clientName}</p></div>
+                    </div>
+
+                    {/* Panel Specs Grid */}
+                    <div className="mb-8 border border-slate-200 rounded-lg p-4 bg-slate-50">
+                        <h3 className="text-xs font-bold text-slate-900 uppercase mb-3">Panel Specifications</h3>
+                        <div className="grid grid-cols-4 gap-4 text-xs">
+                            <div><span className="text-slate-500 block">Brightness</span><span className="font-bold">{moduleType.brightness || '-'}</span></div>
+                            <div><span className="text-slate-500 block">Refresh Rate</span><span className="font-bold">{moduleType.refreshRate || '-'}</span></div>
+                            <div><span className="text-slate-500 block">Scan Mode</span><span className="font-bold">{moduleType.scanRate || '-'}</span></div>
+                            <div><span className="text-slate-500 block">Grayscale</span><span className="font-bold">{moduleType.grayScale || '-'}</span></div>
+                        </div>
+                    </div>
+
+                    {/* Visual Placeholder for Print */}
+                    <div className="border rounded-xl p-4 mb-8 bg-slate-50 flex flex-col items-center">
+                        <div className="flex justify-between w-full mb-2 border-b pb-2">
+                             <p className="text-xs font-bold text-slate-500 uppercase">Configuration Preview</p>
+                             <p className="text-xs font-bold text-teal-600 uppercase bg-teal-50 px-2 py-1 rounded">{assemblyMode === 'assembled' ? 'Assembled (DIY)' : 'Ready Cabinet'}</p>
+                        </div>
+                        <ScreenVisualizer cols={gridCols} rows={gridRows} module={moduleType} cabinet={cabinetType} />
+                    </div>
+
+                    {/* BOM Table */}
+                    <div className="mb-8">
+                        <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">Bill of Materials</h3>
+                        <table className="w-full text-sm border-collapse">
+                            <thead className="bg-slate-100 text-slate-700">
+                                <tr>
+                                    <th className="p-2 text-left border-b">Item</th>
+                                    <th className="p-2 text-left border-b">Description</th>
+                                    <th className="p-2 text-center border-b">Qty</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                <tr>
+                                    <td className="p-2 font-medium">Modules</td>
+                                    <td className="p-2 text-slate-500">{moduleType.brand} {moduleType.model} (P{moduleType.pitch})</td>
+                                    <td className="p-2 text-center">{breakdown.qtyModules}</td>
+                                </tr>
+                                <tr>
+                                    <td className="p-2 font-medium">Cabinets</td>
+                                    <td className="p-2 text-slate-500">{cabinetType.brand} {cabinetType.model} ({cabinetType.width}x{cabinetType.height}mm)</td>
+                                    <td className="p-2 text-center">{totalCabinets}</td>
+                                </tr>
+                                <tr>
+                                    <td className="p-2 font-medium">Electronics</td>
+                                    <td className="p-2 text-slate-500">Receiving Cards & Power Supplies</td>
+                                    <td className="p-2 text-center">1 Lot</td>
+                                </tr>
+                                {calculatedExtras.hardware > 0 && (
+                                    <tr>
+                                        <td className="p-2 font-medium">Hardware</td>
+                                        <td className="p-2 text-slate-500">Cables, Connectors, Mounting Hardware</td>
+                                        <td className="p-2 text-center">1 Lot</td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* Additional Services */}
+                    <div className="mb-8">
+                         <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">Services & Logistics</h3>
+                         <div className="grid grid-cols-2 gap-4 text-sm">
+                            {calculatedExtras.assembly > 0 && <div className="flex justify-between border-b pb-1"><span>Assembly & Config</span><span>Included</span></div>}
+                            {calculatedExtras.transport > 0 && <div className="flex justify-between border-b pb-1"><span>Transport & Handling</span><span>Included</span></div>}
+                            {calculatedExtras.install > 0 && <div className="flex justify-between border-b pb-1"><span>On-site Installation</span><span>Included</span></div>}
+                         </div>
+                    </div>
+
+                    {/* Totals */}
+                    <div className="flex justify-end mt-12">
+                        <div className="w-1/2">
+                            <div className="flex justify-between py-2 border-b border-slate-300">
+                                <span className="font-bold text-lg">Total Project Value</span>
+                                <span className="font-bold text-xl text-teal-700">{formatCurrency(finalPrice)}</span>
+                            </div>
+                            <p className="text-right text-xs text-slate-400 mt-2">* Prices exclude GST.</p>
+                        </div>
+                    </div>
+
+                    <div className="absolute bottom-12 left-12 right-12 border-t pt-4 text-center text-xs text-slate-400">
+                        Admire Signage Solutions | Generated on {new Date().toLocaleDateString()}
+                    </div>
+                </div>
+            );
+        };
+
+        // Helper Component: ExtraInput
+        const ExtraInput = ({ label, fieldKey, extras, updateExtra }) => (
+            <div className="flex flex-col gap-1">
+                <label className="text-xs text-slate-500 dark:text-slate-400">{label}</label>
+                <div className="flex items-center">
+                    <input 
+                        type="number" 
+                        value={extras[fieldKey].val} 
+                        onChange={e => updateExtra(fieldKey, 'val', e.target.value)} 
+                        className="w-full p-2 border rounded-l text-sm border-r-0 dark:bg-slate-700 dark:border-slate-600 dark:text-white" 
+                    />
+                    <button 
+                        onClick={() => updateExtra(fieldKey, 'type', extras[fieldKey].type === 'abs' ? 'pct' : 'abs')}
+                        className={`px-3 py-2 text-xs font-bold border rounded-r w-16 transition-colors dark:border-slate-600 ${extras[fieldKey].type === 'pct' ? 'bg-teal-600 text-white border-teal-600' : 'bg-slate-100 dark:bg-slate-800 border-slate-300 text-slate-600 dark:text-slate-300'}`}
+                    >
+                        {extras[fieldKey].type === 'abs' ? '₹' : '%'}
+                    </button>
+                </div>
+            </div>
+        );
+
+        // 4. Main Calculator
+        const QuoteCalculator = ({ user, inventory }) => {
+            const [client, setClient] = React.useState('');
+            const [project, setProject] = React.useState('');
+            const [targetWidth, setTargetWidth] = React.useState(3);
+            const [targetHeight, setTargetHeight] = React.useState(2);
+            const [unit, setUnit] = React.useState('m');
+            
+            // Selections
+            const [selectedIndoor, setSelectedIndoor] = React.useState('true');
+            const [assemblyMode, setAssemblyMode] = React.useState('assembled');
+            const [selectedPitch, setSelectedPitch] = React.useState('');
+            const [selectedModuleId, setSelectedModuleId] = React.useState('');
+            const [selectedCabinetId, setSelectedCabinetId] = React.useState('');
+            const [selectedCardId, setSelectedCardId] = React.useState('');
+            const [selectedPSUId, setSelectedPSUId] = React.useState('');
+            const [selectedProcId, setSelectedProcId] = React.useState('');
+            const [sizingMode, setSizingMode] = React.useState('closest'); // closest, up, down
+
+            // Costing Factors
+            const [margin, setMargin] = React.useState(30);
+            const [extras, setExtras] = React.useState({
+                assembly: { val: 0, type: 'abs' }, 
+                hardware: { val: 5000, type: 'abs' }, 
+                packaging: { val: 2000, type: 'abs' }, 
+                transport: { val: 5000, type: 'abs' }, 
+                install: { val: 10000, type: 'abs' }, 
+                wastage: { val: 2000, type: 'abs' }, 
+                overheads: { val: 5000, type: 'abs' }
+            });
+
+            // Derived
+            const [calculation, setCalculation] = React.useState(null);
+
+            // Filters
+            const isIndoor = selectedIndoor === 'true';
+            const availableModules = inventory.filter(i => i.type === 'module' && i.indoor === isIndoor);
+            const uniquePitches = [...new Set(availableModules.map(m => m.pitch))].sort((a,b) => a-b);
+            const filteredModules = selectedPitch ? availableModules.filter(m => m.pitch == selectedPitch) : [];
+            
+            // --- FILTERING LOGIC ---
+            // Only show cabinets that match the selected module dimensions
+            const selectedModule = inventory.find(i => i.id === selectedModuleId);
+            
+            const cabinets = inventory.filter(i => {
+                if (i.type !== 'cabinet') return false;
+                if (!selectedModule) return true; // Show all if no module selected
+                
+                // Use a small tolerance for floating point math, though inputs are usually integer mm
+                const wMod = i.width % selectedModule.width;
+                const hMod = i.height % selectedModule.height;
+                
+                return wMod === 0 && hMod === 0;
+            });
+
+            const cards = inventory.filter(i => i.type === 'card');
+            const psus = inventory.filter(i => i.type === 'psu');
+            const processors = inventory.filter(i => i.type === 'processor');
+
+            const handleCalculate = () => {
+                const module = inventory.find(i => i.id === selectedModuleId);
+                const cabinet = inventory.find(i => i.id === selectedCabinetId);
+                const card = inventory.find(i => i.id === selectedCardId);
+                const psu = inventory.find(i => i.id === selectedPSUId);
+                const proc = inventory.find(i => i.id === selectedProcId);
+
+                if (!module || !cabinet) return alert("Please select a Module and Cabinet");
+
+                // Dimensions
+                const w_mm = unit === 'm' ? targetWidth * 1000 : targetWidth * 304.8;
+                const h_mm = unit === 'm' ? targetHeight * 1000 : targetHeight * 304.8;
+
+                // --- SIZING LOGIC ---
+                const rawCols = w_mm / cabinet.width;
+                const rawRows = h_mm / cabinet.height;
+                
+                let cols, rows;
+                
+                if (sizingMode === 'up') {
+                    cols = Math.ceil(rawCols);
+                    rows = Math.ceil(rawRows);
+                } else if (sizingMode === 'down') {
+                    cols = Math.max(1, Math.floor(rawCols));
+                    rows = Math.max(1, Math.floor(rawRows));
+                } else {
+                    // Closest
+                    cols = Math.max(1, Math.round(rawCols));
+                    rows = Math.max(1, Math.round(rawRows));
+                }
+
+                const finalW_mm = cols * cabinet.width;
+                const finalH_mm = rows * cabinet.height;
+                
+                const totalCabinets = cols * rows;
+                const modsPerCab = (Math.floor(cabinet.width / module.width) * Math.floor(cabinet.height / module.height));
+                const totalModules = totalCabinets * modsPerCab;
+
+                // Base Costs
+                const costModules = totalModules * module.price;
+                const costCabinets = totalCabinets * cabinet.price;
+                const costCards = totalCabinets * (card ? card.price : 0);
+                const costPSU = totalCabinets * 2 * (psu ? psu.price : 0); // Approx 2 PSUs
+                const costProc = proc ? proc.price : 0;
+                
+                const baseProductCost = costModules + costCabinets + costCards + costPSU + costProc;
+
+                // Calculate Extras (Convert % to Abs)
+                const calculatedExtras = {};
+                Object.keys(extras).forEach(key => {
+                    const item = extras[key];
+                    if (item.type === 'pct') {
+                        calculatedExtras[key] = baseProductCost * (item.val / 100);
+                    } else {
+                        calculatedExtras[key] = Number(item.val);
+                    }
+                });
+
+                // Sum Extras
+                const totalExtras = Object.values(calculatedExtras).reduce((a,b) => a + b, 0);
+                
+                const totalCost = baseProductCost + totalExtras;
+                const finalPrice = totalCost * (1 + margin/100);
+
+                setCalculation({
+                    gridCols: cols, gridRows: rows,
+                    finalWidth: (finalW_mm / 1000).toFixed(2),
+                    finalHeight: (finalH_mm / 1000).toFixed(2),
+                    totalCabinets,
+                    moduleType: module, cabinetType: cabinet,
+                    breakdown: { qtyModules: totalModules, modules: costModules, cabinets: costCabinets, electronics: costCards+costPSU, proc: costProc, extras: totalExtras },
+                    calculatedExtras, totalCost, finalPrice, assemblyMode
+                });
+            };
+
+            const updateExtra = (key, field, val) => {
+                setExtras(prev => ({
+                    ...prev, 
+                    [key]: { ...prev[key], [field]: val }
+                }));
+            };
+
+            return (
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                    {/* Left: Configuration (4 cols) */}
+                    <div className="xl:col-span-4 space-y-6">
+                        <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+                            <h3 className="font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2"><Settings className="w-4 h-4 text-teal-600 dark:text-teal-400" /> Project Specs</h3>
+                            
+                            <div className="grid grid-cols-2 gap-3 mb-4">
+                                <input value={client} onChange={e => setClient(e.target.value)} className="p-2 border rounded text-sm w-full dark:bg-slate-700 dark:border-slate-600 dark:text-white" placeholder="Client Name" />
+                                <input value={project} onChange={e => setProject(e.target.value)} className="p-2 border rounded text-sm w-full dark:bg-slate-700 dark:border-slate-600 dark:text-white" placeholder="Project Name" />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3 mb-4">
+                                <div className="flex flex-col gap-1">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-xs text-slate-500 dark:text-slate-400">Width</label>
+                                        <div className="flex text-[10px] bg-slate-100 dark:bg-slate-700 rounded p-0.5">
+                                            <button onClick={() => setUnit('m')} className={`px-1.5 rounded ${unit === 'm' ? 'bg-white dark:bg-slate-600 shadow text-slate-800 dark:text-white' : 'text-slate-400'}`}>m</button>
+                                            <button onClick={() => setUnit('ft')} className={`px-1.5 rounded ${unit === 'ft' ? 'bg-white dark:bg-slate-600 shadow text-slate-800 dark:text-white' : 'text-slate-400'}`}>ft</button>
+                                        </div>
+                                    </div>
+                                    <input type="number" value={targetWidth} onChange={e => setTargetWidth(e.target.value)} className="w-full p-2 border rounded text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white" />
+                                </div>
+                                <div className="flex flex-col gap-1">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-xs text-slate-500 dark:text-slate-400">Height</label>
+                                        <span className="text-[10px] text-slate-400 px-1 py-0.5">{unit}</span>
+                                    </div>
+                                    <input type="number" value={targetHeight} onChange={e => setTargetHeight(e.target.value)} className="w-full p-2 border rounded text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white" />
+                                </div>
+                            </div>
+
+                            {/* Sizing Strategy */}
+                            <div className="mb-4">
+                                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Sizing Mode</label>
+                                <div className="flex gap-1 mt-1 text-xs">
+                                    <button onClick={() => setSizingMode('closest')} className={`flex-1 py-2 rounded border ${sizingMode === 'closest' ? 'bg-teal-600 text-white border-teal-600' : 'bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white'}`}>Closest</button>
+                                    <button onClick={() => setSizingMode('up')} className={`flex-1 py-2 rounded border ${sizingMode === 'up' ? 'bg-teal-600 text-white border-teal-600' : 'bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white'}`}>Round Up</button>
+                                    <button onClick={() => setSizingMode('down')} className={`flex-1 py-2 rounded border ${sizingMode === 'down' ? 'bg-teal-600 text-white border-teal-600' : 'bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white'}`}>Round Down</button>
+                                </div>
+                            </div>
+
+                            <div className="space-y-3">
+                                <div>
+                                    <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">1. Application</label>
+                                    <div className="flex gap-2 mt-1">
+                                        <button onClick={() => setSelectedIndoor('true')} className={`flex-1 py-2 text-sm rounded border transition-colors ${selectedIndoor === 'true' ? 'bg-teal-600 text-white border-teal-600' : 'bg-slate-50 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-300'}`}>Indoor</button>
+                                        <button onClick={() => setSelectedIndoor('false')} className={`flex-1 py-2 text-sm rounded border transition-colors ${selectedIndoor === 'false' ? 'bg-teal-600 text-white border-teal-600' : 'bg-slate-50 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-300'}`}>Outdoor</button>
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">2. Supply Type</label>
+                                    <div className="flex gap-2 mt-1">
+                                        <button onClick={() => setAssemblyMode('assembled')} className={`flex-1 py-2 text-sm rounded border transition-colors ${assemblyMode === 'assembled' ? 'bg-teal-600 text-white border-teal-600' : 'bg-slate-50 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-300'}`}>Assembled</button>
+                                        <button onClick={() => setAssemblyMode('ready')} className={`flex-1 py-2 text-sm rounded border transition-colors ${assemblyMode === 'ready' ? 'bg-teal-600 text-white border-teal-600' : 'bg-slate-50 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-300'}`}>Ready Cabinet</button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">3. Pitch & Module</label>
+                                    <div className="grid grid-cols-2 gap-2 mt-1">
+                                        <select value={selectedPitch} onChange={e => {setSelectedPitch(e.target.value); setSelectedModuleId('');}} className="p-2 border rounded text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+                                            <option value="">Pitch...</option>
+                                            {uniquePitches.map(p => <option key={p} value={p}>P{p}</option>)}
+                                        </select>
+                                        <select value={selectedModuleId} onChange={e => setSelectedModuleId(e.target.value)} className="p-2 border rounded text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white" disabled={!selectedPitch}>
+                                            <option value="">Select Variant...</option>
+                                            {filteredModules.map(m => <option key={m.id} value={m.id}>{m.brand} {m.model}</option>)}
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">4. Cabinet</label>
+                                    {selectedModule ? (
+                                        <select value={selectedCabinetId} onChange={e => setSelectedCabinetId(e.target.value)} className="w-full p-2 border rounded text-sm mt-1 dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+                                            <option value="">Select Cabinet...</option>
+                                            {cabinets.map(c => <option key={c.id} value={c.id}>{c.brand} {c.model} ({c.width}x{c.height})</option>)}
+                                        </select>
+                                    ) : (
+                                        <div className="text-xs text-amber-600 p-2 bg-amber-50 dark:bg-amber-900/20 rounded mt-1">Select a module first to see compatible cabinets.</div>
+                                    )}
+                                </div>
+                                
+                                <div>
+                                    <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">5. Electronics</label>
+                                    <div className="space-y-2 mt-1">
+                                        <select value={selectedCardId} onChange={e => setSelectedCardId(e.target.value)} className="w-full p-2 border rounded text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+                                            <option value="">Receiving Card...</option>
+                                            {cards.map(c => <option key={c.id} value={c.id}>{c.brand} {c.model}</option>)}
+                                        </select>
+                                        <select value={selectedPSUId} onChange={e => setSelectedPSUId(e.target.value)} className="w-full p-2 border rounded text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+                                            <option value="">Power Supply...</option>
+                                            {psus.map(c => <option key={c.id} value={c.id}>{c.brand} {c.model}</option>)}
+                                        </select>
+                                        <select value={selectedProcId} onChange={e => setSelectedProcId(e.target.value)} className="w-full p-2 border rounded text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+                                            <option value="">Processor (Optional)...</option>
+                                            {processors.map(c => <option key={c.id} value={c.id}>{c.brand} {c.model}</option>)}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Middle: Extras & Costs (4 cols) */}
+                    <div className="xl:col-span-4 space-y-6">
+                         <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+                            <h3 className="font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2"><Wrench className="w-4 h-4 text-teal-600 dark:text-teal-400" /> Additional Costs</h3>
+                            <div className="grid grid-cols-2 gap-4 text-sm">
+                                <ExtraInput label="Assembly Labour" fieldKey="assembly" extras={extras} updateExtra={updateExtra} />
+                                <ExtraInput label="Hardware & Cables" fieldKey="hardware" extras={extras} updateExtra={updateExtra} />
+                                <ExtraInput label="Packaging" fieldKey="packaging" extras={extras} updateExtra={updateExtra} />
+                                <ExtraInput label="Transport" fieldKey="transport" extras={extras} updateExtra={updateExtra} />
+                                <ExtraInput label="Install Labour" fieldKey="install" extras={extras} updateExtra={updateExtra} />
+                                <ExtraInput label="Wastage / Buffer" fieldKey="wastage" extras={extras} updateExtra={updateExtra} />
+                                <div className="col-span-2">
+                                     <ExtraInput label="Operational Overheads" fieldKey="overheads" extras={extras} updateExtra={updateExtra} />
+                                </div>
+                            </div>
+                            
+                            <button onClick={handleCalculate} className="w-full mt-8 bg-slate-900 dark:bg-teal-600 text-white py-4 rounded-lg font-bold hover:opacity-90 transition shadow-lg">Calculate Quote</button>
+
+                            {calculation && (
+                                <div className="mt-6 pt-6 border-t border-slate-100 dark:border-slate-700">
+                                    <div className="flex justify-between items-center mb-2">
+                                        <span className="text-sm text-slate-500 dark:text-slate-400">Total Raw Cost</span>
+                                        <span className="font-bold text-slate-700 dark:text-slate-200">{formatCurrency(calculation.totalCost)}</span>
+                                    </div>
+                                    <div className="bg-teal-50 dark:bg-teal-900/30 p-4 rounded-lg">
+                                        <div className="flex justify-between items-center mb-2">
+                                            <span className="text-sm font-bold text-teal-800 dark:text-teal-300">Margin</span>
+                                            <span className="font-bold text-teal-800 dark:text-teal-300">{margin}%</span>
+                                        </div>
+                                        <input type="range" min="0" max="100" value={margin} onChange={e => setMargin(Number(e.target.value))} className="w-full accent-teal-600" />
+                                    </div>
+                                     <div className="flex justify-between items-end mt-4">
+                                        <span className="text-sm font-bold text-slate-900 dark:text-white">Final Price</span>
+                                        <span className="text-3xl font-bold text-teal-700 dark:text-teal-400">{formatCurrency(calculation.finalPrice)}</span>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Right: Visualizer (4 cols) */}
+                    <div className="xl:col-span-4 space-y-6">
+                        {calculation ? (
+                            <div className="space-y-6">
+                                <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+                                    <h3 className="font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2"><Monitor className="w-4 h-4 text-teal-600 dark:text-teal-400" /> Layout</h3>
+                                    <ScreenVisualizer cols={calculation.gridCols} rows={calculation.gridRows} module={calculation.moduleType} cabinet={calculation.cabinetType} />
+                                </div>
+                                <button onClick={() => window.print()} className="w-full bg-teal-600 hover:bg-teal-700 text-white py-4 rounded-xl flex items-center justify-center gap-2 font-bold shadow-lg shadow-teal-600/20">
+                                    <Printer size={20} /> Generate PDF Quote
+                                </button>
+                                <PrintLayout data={{...calculation, clientName: client, projectName: project, margin}} />
+                            </div>
+                        ) : (
+                            <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-700 min-h-[300px]">
+                                <Calculator className="w-12 h-12 mb-4 opacity-30" />
+                                <p>Enter details to see preview</p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [user, setUser] = React.useState(null);
+            const [view, setView] = React.useState('quote');
+            const [inventory, setInventory] = React.useState([]);
+            const [darkMode, setDarkMode] = React.useState(false);
+
+            React.useEffect(() => {
+                const init = async () => {
+                    // Check if configured
+                    if (!isConfigured) {
+                        return; // Don't try to auth if no config
+                    }
+                    
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                         await auth.signInWithCustomToken(__initial_auth_token);
+                    } else {
+                         // External fall back
+                         await auth.signInAnonymously();
+                    }
+                };
+                init();
+                
+                if (isConfigured) {
+                    auth.onAuthStateChanged(setUser);
+                }
+            }, []);
+
+            React.useEffect(() => {
+                if (darkMode) {
+                    document.documentElement.classList.add('dark');
+                } else {
+                    document.documentElement.classList.remove('dark');
+                }
+            }, [darkMode]);
+
+            React.useEffect(() => {
+                if (!user || !db) return;
+                return db.collection('artifacts').doc(appId).collection('public').doc('data').collection('inventory').onSnapshot(snap => setInventory(snap.docs.map(d => ({id: d.id, ...d.data()}))));
+            }, [user]);
+
+            // If not configured (Missing Keys)
+            if (!isConfigured) {
+                return (
+                    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+                        <div className="max-w-xl bg-white p-8 rounded-xl shadow-lg border border-red-200">
+                            <h1 className="text-2xl font-bold text-red-600 mb-4">Setup Required</h1>
+                            <p className="text-slate-600 mb-6 leading-relaxed">
+                                To run this tool locally or on your own website, you need to connect it to your own Firebase project.
+                                <br/><br/>
+                                <strong>How to fix:</strong>
+                                <ol className="list-decimal ml-6 mt-2 space-y-1">
+                                    <li>Open this HTML file in a code editor (VS Code, Notepad, etc.).</li>
+                                    <li>Search for <code>externalConfig</code> (around line 118).</li>
+                                    <li>Replace the <code>"REPLACE_WITH_..."</code> placeholders with your own Firebase keys.</li>
+                                </ol>
+                            </p>
+                            <div className="bg-slate-100 p-4 rounded text-sm font-mono text-slate-700">
+                                const externalConfig = &#123;<br/>
+                                &nbsp;&nbsp;apiKey: "YOUR_API_KEY",<br/>
+                                &nbsp;&nbsp;...<br/>
+                                &#125;;
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (!user) return <div className="h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div></div>;
+
+            return (
+                <div className="min-h-screen no-print pb-20 bg-slate-50 dark:bg-slate-900 transition-colors">
+                    <nav className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-50 px-6 h-16 flex items-center justify-between shadow-sm transition-colors">
+                        <span className="font-bold text-lg text-slate-900 dark:text-white">ADMIRE <span className="text-teal-600 dark:text-teal-400 font-light">SIGNAGE</span></span>
+                        <div className="flex gap-4 items-center">
+                            <div className="flex gap-2">
+                                <button onClick={() => setView('quote')} className={`px-4 py-2 rounded-full text-sm font-bold transition-colors ${view === 'quote' ? 'bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}>Calculator</button>
+                                <button onClick={() => setView('inventory')} className={`px-4 py-2 rounded-full text-sm font-bold transition-colors ${view === 'inventory' ? 'bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}>Inventory</button>
+                            </div>
+                            <button 
+                                onClick={() => setDarkMode(!darkMode)}
+                                className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 transition-colors"
+                            >
+                                {darkMode ? <Sun size={20} /> : <Moon size={20} />}
+                            </button>
+                        </div>
+                    </nav>
+                    <main className="max-w-[1600px] mx-auto p-6">
+                        {view === 'inventory' ? <InventoryManager user={user} /> : <QuoteCalculator user={user} inventory={inventory} />}
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
